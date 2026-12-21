@@ -49,11 +49,16 @@ public final class ToolXpEvents {
         if (!(e.getSource().getEntity() instanceof ServerPlayer p)) return;
         if (e.getHealthDamage() <= 0) return;
         ItemStack tool = ToolCombat.tool(e.getEntity(), e.getSource());
+        if (tool.isEmpty()) tool = ToolCombat.bow(e.getSource());
         if (tool.isEmpty() || !ToolUpgrades.rolesOf(tool.getItem()).contains(ToolRole.COMBAT)) return;
         ToolXp.addXp(tool, p, Math.max(1, (int) (e.getHealthDamage() / 3f)));
     }
 
     public static void onMeleeKill(ItemStack tool, ServerPlayer player) {
         if (ToolUpgrades.rolesOf(tool.getItem()).contains(ToolRole.COMBAT)) ToolXp.addXp(tool, player, 5);
+    }
+
+    public static void onArrowKill(ItemStack bow, ServerPlayer player) {
+        onMeleeKill(bow, player);
     }
 }
