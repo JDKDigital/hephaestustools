@@ -162,6 +162,14 @@ public class ToolItemRenderer implements SpecialModelRenderer<ToolItemRenderer.R
         return extra != null ? extra : TOOL_LAYERS.get(id.getPath());
     }
 
+    public static int particleLayer(List<String> layers) {
+        for (int i = 0; i < layers.size(); i++) {
+            String layer = layers.get(i);
+            if (!layer.endsWith("/binding") && !layer.endsWith("/handle")) return i;
+        }
+        return 0;
+    }
+
     private static Identifier png(String path) {
         int split = path.indexOf(':');
         if (split >= 0) return Identifier.fromNamespaceAndPath(path.substring(0, split), "textures/" + path.substring(split + 1) + ".png");

@@ -2,6 +2,7 @@ package com.titammods.hephaestus_tools.datagen;
 
 import com.google.gson.JsonObject;
 import com.titammods.hephaestus_tools.HephaestusTools;
+import com.titammods.hephaestus_tools.client.renderer.ToolItemRenderer;
 import com.titammods.titamlib.datagen.DataJson;
 import com.titammods.titamlib.datagen.JsonProvider;
 import net.minecraft.data.PackOutput;
@@ -151,10 +152,7 @@ public class ModItemModelProvider extends JsonProvider {
     }
 
     private static String particleLayer(List<String> layers) {
-        for (String layer : layers) {
-            if (!layer.endsWith("/binding") && !layer.endsWith("/handle")) return layer;
-        }
-        return layers.get(0);
+        return layers.get(ToolItemRenderer.particleLayer(layers));
     }
 
     private JsonObject particleModel(String parent, String texture) {

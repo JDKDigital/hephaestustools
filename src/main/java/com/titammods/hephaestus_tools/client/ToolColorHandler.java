@@ -3,6 +3,7 @@ package com.titammods.hephaestus_tools.client;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.titammods.hephaestus_tools.client.renderer.ToolItemRenderer;
 import com.titammods.hephaestus_tools.materials.Material;
 import com.titammods.hephaestus_tools.materials.MaterialAnimation;
 import com.titammods.hephaestus_tools.materials.MaterialId;
@@ -14,6 +15,8 @@ import net.minecraft.util.Util;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 public final class ToolColorHandler {
 
@@ -58,6 +61,13 @@ public final class ToolColorHandler {
             color |= 0xFF000000;
         }
         return color;
+    }
+
+    public int getParticleColor(ItemStack stack) {
+        List<String> layers = ToolItemRenderer.layersFor(stack.getItem());
+        if (layers == null || layers.isEmpty()) return getColor(stack, 0);
+        int layer = ToolItemRenderer.particleLayer(layers);
+        return ToolItemRenderer.adjustColor(getColor(stack, layer), layers.get(layer).endsWith("/handle"));
     }
 
     public record Tint(int index) implements ItemTintSource {
