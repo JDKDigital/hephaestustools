@@ -1,0 +1,11 @@
+{
+  "max_level": 3,
+  "roles": [
+    "combat"
+  ],
+  "scaling": {
+    "base": 2,
+    "item": "minecraft:diamond",
+    "multiplier": 2.0
+  }
+}

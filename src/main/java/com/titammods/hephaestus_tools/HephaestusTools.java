@@ -17,6 +17,7 @@ import com.titammods.hephaestus_tools.registry.ModMenus;
 import com.titammods.hephaestus_tools.registry.ModSounds;
 import com.titammods.setup.ModRecipes;
 import com.titammods.titamlib.recipe.RecipeSync;
+import com.titammods.hephaestus_tools.table.upgrade.UpgradeManager;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
@@ -46,6 +47,7 @@ public class HephaestusTools {
         TierManager.register(modBus);
         TraitManager.register(modBus);
         ToolTraitManager.register(modBus);
+        UpgradeManager.register(modBus);
 
         ModDataGenerators.register(modBus);
 

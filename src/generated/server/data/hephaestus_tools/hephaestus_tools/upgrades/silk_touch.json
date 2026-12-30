@@ -1,0 +1,16 @@
+{
+  "incompatible": [
+    "hephaestus_tools:fortune",
+    "hephaestus_tools:looting"
+  ],
+  "max_level": 1,
+  "roles": [
+    "mining",
+    "harvest"
+  ],
+  "scaling": {
+    "base": 6,
+    "item": "minecraft:echo_shard",
+    "multiplier": 2.0
+  }
+}

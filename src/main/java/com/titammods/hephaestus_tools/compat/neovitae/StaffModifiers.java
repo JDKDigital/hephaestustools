@@ -3,6 +3,7 @@ package com.titammods.hephaestus_tools.compat.neovitae;
 import com.titammods.hephaestus_tools.HephaestusTools;
 import com.titammods.hephaestus_tools.table.ToolRole;
 import com.titammods.hephaestus_tools.table.ToolUpgrade;
+import com.titammods.hephaestus_tools.table.upgrade.UpgradeDefinition;
 import com.titammods.hephaestus_tools.tools.nbt.ToolConstructionData;
 import com.titammods.hephaestus_tools.tools.nbt.ToolStack;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -12,9 +13,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-public final class StaffModifiers {
+public class StaffModifiers {
     public static final Identifier BLOOD_SURGE = id("blood_surge");
     public static final Identifier QUICKENING = id("quickening");
     public static final Identifier THRIFT = id("thrift");
@@ -51,24 +54,33 @@ public final class StaffModifiers {
         return -1;
     }
 
-    public static void addUpgrades(List<ToolUpgrade> registry) {
-        registry.add(upgrade(BLOOD_SURGE, 5, vitae("raw_crystal_shard"), 2));
-        registry.add(upgrade(QUICKENING, 3, Items.AMETHYST_SHARD, 4));
-        registry.add(upgrade(THRIFT, 5, vitae("raw_spiritus"), 2));
-        registry.add(upgrade(FAR_REACH, 3, Items.ENDER_PEARL, 2));
-        registry.add(upgrade(IMPALE, 3, vitae("throwing_dagger"), 2));
-        registry.add(upgrade(VAMPIRIC, 3, vitae("tainted_flesh"), 2));
-        registry.add(upgrade(CORROSIVE, 3, vitae("spiritus_ruina_shard"), 2));
-        registry.add(upgrade(DESTRUCTIVE, 3, vitae("spiritus_nihilum_shard"), 2));
-        registry.add(upgrade(STEADFAST, 3, vitae("spiritus_invictus_shard"), 2));
-        registry.add(upgrade(VENGEFUL, 3, vitae("spiritus_vindicta_shard"), 2));
+    public static Map<Identifier, UpgradeDefinition> definitions() {
+        Map<Identifier, UpgradeDefinition> out = new LinkedHashMap<>();
+        out.put(BLOOD_SURGE, definition(5, vitae("raw_crystal_shard"), 2));
+        out.put(QUICKENING, definition(3, Items.AMETHYST_SHARD, 4));
+        out.put(THRIFT, definition(5, vitae("raw_spiritus"), 2));
+        out.put(FAR_REACH, definition(3, Items.ENDER_PEARL, 2));
+        out.put(IMPALE, definition(3, vitae("throwing_dagger"), 2));
+        out.put(VAMPIRIC, definition(3, vitae("tainted_flesh"), 2));
+        out.put(CORROSIVE, definition(3, vitae("spiritus_ruina_shard"), 2).withIncompatible(otherInfusions(CORROSIVE)));
+        out.put(DESTRUCTIVE, definition(3, vitae("spiritus_nihilum_shard"), 2).withIncompatible(otherInfusions(DESTRUCTIVE)));
+        out.put(STEADFAST, definition(3, vitae("spiritus_invictus_shard"), 2).withIncompatible(otherInfusions(STEADFAST)));
+        out.put(VENGEFUL, definition(3, vitae("spiritus_vindicta_shard"), 2).withIncompatible(otherInfusions(VENGEFUL)));
+        return out;
     }
 
-    private static ToolUpgrade upgrade(Identifier id, int maxLevel, Item cost, int baseCost) {
-        return new ToolUpgrade(id, "upgrade.hephaestus_tools." + id.getPath(), EnumSet.of(ToolRole.MAGIC),
-                maxLevel, cost, baseCost,
+    private static UpgradeDefinition definition(int maxLevel, Item cost, int baseCost) {
+        return UpgradeDefinition.scaling(EnumSet.of(ToolRole.MAGIC), maxLevel, cost, baseCost);
+    }
+
+    private static List<Identifier> otherInfusions(Identifier infusion) {
+        return INFUSIONS.stream().filter(id -> !id.equals(infusion)).toList();
+    }
+
+    public static void addUpgrades(List<ToolUpgrade> registry) {
+        definitions().forEach((id, definition) -> registry.add(new ToolUpgrade(id, "upgrade.hephaestus_tools." + id.getPath(), definition,
                 Identifier.fromNamespaceAndPath(HephaestusTools.MOD_ID,
-                        "textures/gui/forge_table/modifier_icon/modifier_" + id.getPath() + ".png"));
+                        "textures/gui/forge_table/modifier_icon/modifier_" + id.getPath() + ".png"))));
     }
 
     private static Item vitae(String path) {

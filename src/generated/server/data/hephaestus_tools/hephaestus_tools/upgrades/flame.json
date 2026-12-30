@@ -1,0 +1,11 @@
+{
+  "max_level": 1,
+  "roles": [
+    "combat"
+  ],
+  "scaling": {
+    "base": 8,
+    "item": "minecraft:blaze_rod",
+    "multiplier": 2.0
+  }
+}

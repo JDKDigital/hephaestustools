@@ -698,21 +698,17 @@ public class ArsenalTableScreen extends AbstractContainerScreen<ArsenalTableMenu
             int level = ToolUpgrades.currentLevel(menu.tool(), up);
             lines.add(Component.literal(level + " / " + up.maxLevel()).getVisualOrderText());
             if (level < up.maxLevel()) {
-                int owned = ToolUpgrades.countIn(minecraft.player, up.costItem());
-                Component cost = tr("materials_required").copy().append(": " + up.costFor(level + 1) + " x ")
-                        .append(new ItemStack(up.costItem()).getHoverName());
-                lines.addAll(font.split(cost, 180));
-                for (ItemStack extra : up.extraCosts(level + 1)) {
-                    int have = ToolUpgrades.extraCount(minecraft.player, extra.getItem());
-                    lines.addAll(font.split(Component.literal(extra.getCount() + " x ").append(extra.getHoverName()).append("  (" + have + ")")
-                            .withStyle(have >= extra.getCount() ? ChatFormatting.GREEN : ChatFormatting.RED), 180));
+                lines.addAll(font.split(tr("materials_required").copy().append(":"), 180));
+                int missing = 0;
+                for (var status : ToolUpgrades.costStatus(minecraft.player, up, level + 1, false)) {
+                    missing += status.missing();
+                    lines.addAll(font.split(status.cost().label().copy().append("  (" + status.owned() + ")")
+                            .withStyle(status.met() ? ChatFormatting.GREEN : ChatFormatting.RED), 180));
                 }
-                lines.addAll(font.split(tr("materials_owned").copy().append(": " + owned)
-                        .withStyle(owned >= up.costFor(level + 1) ? ChatFormatting.GREEN : ChatFormatting.RED), 180));
                 boolean creative = minecraft.player != null && minecraft.player.getAbilities().instabuild;
                 if (creative) lines.addAll(font.split(tr("creative_materials"), 180));
-                else if (owned < up.costFor(level + 1)) lines.addAll(font.split(
-                        Component.translatable("gui.hephaestus_tools.build.materials_missing", up.costFor(level + 1) - owned)
+                else if (missing > 0) lines.addAll(font.split(
+                        Component.translatable("gui.hephaestus_tools.build.materials_missing", missing)
                                 .withStyle(ChatFormatting.RED), 180));
                 if (level == 0 && ToolUpgrades.usedSlots(menu.tool()) >= ToolUpgrades.unlockedSlots(menu.tool())) {
                     lines.addAll(font.split(tr("no_modifier_slots").copy().withStyle(ChatFormatting.RED), 180));
@@ -766,7 +762,7 @@ public class ArsenalTableScreen extends AbstractContainerScreen<ArsenalTableMenu
             }
         if (menu.getActiveTab() == 1 && entryCount() > 0 && in(mx, my, APPLY_X, APPLY_Y, APPLY_W, APPLY_H)) {
             var chosen = upgrades().get(selectedEntry);
-            int serverIndex = ToolUpgrades.availableFor(menu.tool().getItem()).indexOf(chosen);
+            int serverIndex = ToolUpgrades.indexOf(chosen);
             if (serverIndex >= 0 && ToolUpgrades.canApply(minecraft.player, menu.tool(), chosen))
                 send(ArsenalTableMenu.APPLY_BASE + serverIndex);
             return true;

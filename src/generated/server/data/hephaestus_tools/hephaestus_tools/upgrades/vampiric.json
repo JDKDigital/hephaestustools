@@ -1,0 +1,17 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "neovitae"
+    }
+  ],
+  "max_level": 3,
+  "roles": [
+    "magic"
+  ],
+  "scaling": {
+    "base": 2,
+    "item": "neovitae:tainted_flesh",
+    "multiplier": 2.0
+  }
+}

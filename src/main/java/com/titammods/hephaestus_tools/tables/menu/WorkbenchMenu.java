@@ -5,6 +5,7 @@ import com.titammods.hephaestus_tools.materials.MaterialManager;
 import com.titammods.hephaestus_tools.registry.ModMenus;
 import com.titammods.hephaestus_tools.table.ToolAssembly;
 import com.titammods.hephaestus_tools.table.ToolUpgrades;
+import com.titammods.hephaestus_tools.table.upgrade.UpgradeCost;
 import com.titammods.hephaestus_tools.tables.blockentity.ArsenalTableBlockEntity;
 import com.titammods.hephaestus_tools.tables.scene.WorkbenchOrigin;
 import com.titammods.hephaestus_tools.tables.scene.WorkbenchScene;
@@ -29,7 +30,7 @@ import java.util.Set;
 
 public class WorkbenchMenu extends ArsenalTableMenu {
 
-    public static final int AUTOFILL = 170, REPAIR_FILL = 171, SWAP_BASE = 400, FILL_MOD_BASE = 500;
+    public static final int AUTOFILL = 170, REPAIR_FILL = 171, SWAP_BASE = 400, FILL_MOD_BASE = 2000;
 
     private boolean cinematicServerSession;
     @Nullable private WorkbenchOrigin origin;
@@ -81,7 +82,7 @@ public class WorkbenchMenu extends ArsenalTableMenu {
         if (!blockEntity.getUpgradeSlot().getStackInSlot(0).isEmpty()) return true;
         ItemStack staged = blockEntity.getInputSlots().getStackInSlot(0);
         if (!staged.isEmpty() && !(staged.getItem() instanceof ToolPartItem)) return true;
-        for (int i = 1; i <= EXTRA_SLOTS; i++)
+        for (int i = 1; i < UPGRADE_SLOTS; i++)
             if (!blockEntity.getInputSlots().getStackInSlot(i).isEmpty()
                     && !(blockEntity.getInputSlots().getStackInSlot(i).getItem() instanceof ToolPartItem)) return true;
         return false;
@@ -94,40 +95,36 @@ public class WorkbenchMenu extends ArsenalTableMenu {
 
     @Override
     protected boolean inputActive(int part) {
-        if (activeTab == 1) return part <= EXTRA_SLOTS;
+        if (activeTab == 1) return part < UPGRADE_SLOTS;
         return super.inputActive(part);
     }
 
     @Override
     protected boolean inputAccepts(int part, ItemStack stack) {
-        if (activeTab == 1) return part == 0 ? acceptsStaged(stack) : acceptsExtra(stack);
+        if (activeTab == 1) return part == 0 && stack.getItem() instanceof ToolPartItem ? acceptsPart(stack) : acceptsMaterial(stack);
         return accepts(part, stack);
     }
 
     @Override
     protected int inputLimit(int part) {
         if (activeTab == 0 && part == 0 && isRepair()) return 64;
-        if (activeTab == 1) return part == 0 ? ArsenalTableBlockEntity.BULK_LIMIT : 64;
+        if (activeTab == 1) return ArsenalTableBlockEntity.BULK_LIMIT;
         return 1;
     }
 
-    public static final int EXTRA_SLOTS = 2;
+    public static final int UPGRADE_SLOTS = 4;
 
-    public List<ItemStack> pendingExtras() {
+    public boolean acceptsMaterial(ItemStack stack) {
         ItemStack tool = tool();
-        List<ItemStack> out = new ArrayList<>();
-        if (!ToolStack.isInitialized(tool)) return out;
-        for (var up : ToolUpgrades.availableFor(tool.getItem())) {
-            int lvl = ToolUpgrades.currentLevel(tool, up);
-            if (lvl < up.maxLevel()) out.addAll(up.extraCosts(lvl + 1));
-        }
-        return out;
+        if (stack.isEmpty() || !ToolStack.isInitialized(tool)) return false;
+        for (var up : ToolUpgrades.availableFor(tool.getItem()))
+            if (up.accepts(stack, ToolUpgrades.currentLevel(tool, up) + 1)) return true;
+        return false;
     }
 
-    public boolean acceptsExtra(ItemStack stack) {
-        if (stack.isEmpty() || stack.getItem() instanceof ToolPartItem) return false;
-        for (ItemStack extra : pendingExtras()) if (extra.getItem() == stack.getItem()) return true;
-        return false;
+    private boolean acceptsPart(ItemStack stack) {
+        return ToolStack.isInitialized(tool()) && stack.getItem() instanceof ToolPartItem part
+                && partIndexFor(tool(), stack) >= 0 && !part.getMaterial(stack).isEmpty();
     }
 
     public int repairPerUnit(ItemStack tool) {
@@ -156,7 +153,7 @@ public class WorkbenchMenu extends ArsenalTableMenu {
 
     @Override
     protected int quickMoveTabEnd() {
-        return activeTab == 1 ? 2 + EXTRA_SLOTS : 1;
+        return activeTab == 1 ? 1 + UPGRADE_SLOTS : 1;
     }
 
     public boolean isInspecting() { return inspecting; }
@@ -217,15 +214,6 @@ public class WorkbenchMenu extends ArsenalTableMenu {
         return isRepair() || selectedTool < 0 ? List.of() : assembly().parts();
     }
 
-    private boolean acceptsStaged(ItemStack stack) {
-        ItemStack tool = tool();
-        if (stack.isEmpty() || !ToolStack.isInitialized(tool)) return false;
-        if (stack.getItem() instanceof ToolPartItem tp) return partIndexFor(tool, stack) >= 0 && !tp.getMaterial(stack).isEmpty();
-        for (var up : ToolUpgrades.availableFor(tool.getItem()))
-            if (up.costItem() == stack.getItem()) return true;
-        return false;
-    }
-
     @Override
     protected boolean accepts(int part, ItemStack stack) {
         if (stack.isEmpty()) return false;
@@ -284,7 +272,7 @@ public class WorkbenchMenu extends ArsenalTableMenu {
         if (player.level().isClientSide() || !stillValid(player)) return false;
         if ((activeTab == 1 || (activeTab == 0 && isRepair())) && id >= SWAP_BASE && id < SWAP_BASE + 4)
             return swapPart(player, id - SWAP_BASE);
-        if (activeTab == 1 && id >= FILL_MOD_BASE && id < FILL_MOD_BASE + 100)
+        if (activeTab == 1 && id >= FILL_MOD_BASE && id < FILL_MOD_BASE + UPGRADE_LIMIT)
             return fillModifier(player, id - FILL_MOD_BASE);
         if (activeTab == 0) {
             if (id == AUTOFILL) { fillParts(player); return true; }
@@ -334,58 +322,51 @@ public class WorkbenchMenu extends ArsenalTableMenu {
     }
 
     private boolean fillModifier(Player player, int index) {
-        var ups = ToolUpgrades.availableFor(tool().getItem());
-        if (index < 0 || index >= ups.size() || !ToolStack.isInitialized(tool())) return false;
-        var up = ups.get(index);
-        int lvl = ToolUpgrades.currentLevel(tool(), up);
-        if (lvl >= up.maxLevel()) return false;
-        ItemStack bench = input(0);
-        if (!bench.isEmpty() && bench.getItem() != up.costItem()) { returnSlot(player, 1); bench = input(0); }
-        int need = Math.min(ArsenalTableBlockEntity.BULK_LIMIT, up.costFor(lvl + 1)) - (bench.isEmpty() ? 0 : bench.getCount());
-        var inv = player.getInventory();
-        int taken = 0;
-        for (int s = 0; s < inv.getContainerSize() && taken < need; s++) {
-            ItemStack st = inv.getItem(s);
-            if (st.isEmpty() || st.getItem() != up.costItem()) continue;
-            taken += st.split(Math.min(need - taken, st.getCount())).getCount();
+        var up = ToolUpgrades.byIndex(index);
+        if (up.isEmpty() || !ToolStack.isInitialized(tool())) return false;
+        if (!ToolUpgrades.availableFor(tool().getItem()).contains(up.get())) return false;
+        List<UpgradeCost> costs = up.get().costs(ToolUpgrades.currentLevel(tool(), up.get()) + 1);
+        if (costs.isEmpty()) return false;
+        List<ItemStack> bench = new ArrayList<>();
+        for (int i = 0; i < UPGRADE_SLOTS; i++) {
+            ItemStack placed = input(i);
+            if (!placed.isEmpty() && costs.stream().noneMatch(cost -> cost.matches(placed))) returnSlot(player, i + 1);
+            bench.add(input(i));
         }
-        if (taken > 0) {
-            ItemStack put = new ItemStack(up.costItem(), (bench.isEmpty() ? 0 : bench.getCount()) + taken);
-            blockEntity.getInputSlots().setStackInSlot(0, put);
-        }
-        boolean extras = fillExtras(player, up.extraCosts(lvl + 1));
-        if (taken == 0 && !extras) return false;
-        inv.setChanged();
+        int[] paid = ToolUpgrades.allocate(bench, costs, new int[UPGRADE_SLOTS]);
+        boolean changed = false;
+        for (int c : ToolUpgrades.payOrder(costs)) changed |= stage(player, costs.get(c), costs.get(c).count() - paid[c]);
+        if (!changed) return false;
+        player.getInventory().setChanged();
         blockEntity.setChanged();
         broadcastChanges();
         return true;
     }
 
-    private boolean fillExtras(Player player, List<ItemStack> extras) {
+    private boolean stage(Player player, UpgradeCost cost, int missing) {
         var inv = player.getInventory();
         boolean changed = false;
-        for (ItemStack extra : extras) {
-            int slot = -1;
-            for (int i = 1; i <= EXTRA_SLOTS && slot < 0; i++)
-                if (input(i).is(extra.getItem())) slot = i;
-            for (int i = 1; i <= EXTRA_SLOTS && slot < 0; i++)
-                if (input(i).isEmpty()) slot = i;
+        for (int s = 0; s < inv.getContainerSize() && missing > 0; s++) {
+            ItemStack stack = inv.getItem(s);
+            if (!cost.matches(stack)) continue;
+            int slot = stageSlot(stack);
             if (slot < 0) continue;
             ItemStack bench = input(slot);
-            int have = bench.isEmpty() ? 0 : bench.getCount();
-            int need = Math.min(64, extra.getCount()) - have;
-            if (need <= 0) continue;
-            int taken = 0;
-            for (int s = 0; s < inv.getContainerSize() && taken < need; s++) {
-                ItemStack st = inv.getItem(s);
-                if (st.isEmpty() || st.getItem() != extra.getItem()) continue;
-                taken += st.split(Math.min(need - taken, st.getCount())).getCount();
-            }
-            if (taken == 0) continue;
-            blockEntity.getInputSlots().setStackInSlot(slot, new ItemStack(extra.getItem(), have + taken));
+            int room = ArsenalTableBlockEntity.BULK_LIMIT - bench.getCount();
+            ItemStack moved = stack.split(Math.min(missing, room));
+            missing -= moved.getCount();
+            if (!bench.isEmpty()) moved.grow(bench.getCount());
+            blockEntity.getInputSlots().setStackInSlot(slot, moved);
             changed = true;
         }
         return changed;
+    }
+
+    public int stageSlot(ItemStack stack) {
+        for (int i = 0; i < UPGRADE_SLOTS; i++)
+            if (ItemStack.isSameItemSameComponents(input(i), stack) && input(i).getCount() < ArsenalTableBlockEntity.BULK_LIMIT) return i;
+        for (int i = 0; i < UPGRADE_SLOTS; i++) if (input(i).isEmpty()) return i;
+        return -1;
     }
 
     private void fillParts(Player player) {
@@ -472,4 +453,4 @@ public class WorkbenchMenu extends ArsenalTableMenu {
     @Override
     protected void afterClick(int slotId, int button, ContainerInput type, Player player) {
     }
-}
+}

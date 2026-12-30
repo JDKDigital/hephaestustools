@@ -1,0 +1,22 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "neovitae"
+    }
+  ],
+  "incompatible": [
+    "hephaestus_tools:corrosive_infusion",
+    "hephaestus_tools:destructive_infusion",
+    "hephaestus_tools:vengeful_infusion"
+  ],
+  "max_level": 3,
+  "roles": [
+    "magic"
+  ],
+  "scaling": {
+    "base": 2,
+    "item": "neovitae:spiritus_invictus_shard",
+    "multiplier": 2.0
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "max_level": 5,
+  "roles": [
+    "mining",
+    "combat",
+    "harvest"
+  ],
+  "scaling": {
+    "base": 6,
+    "item": "minecraft:obsidian",
+    "multiplier": 2.0
+  }
+}

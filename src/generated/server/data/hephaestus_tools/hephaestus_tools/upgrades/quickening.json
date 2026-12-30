@@ -1,0 +1,17 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "neovitae"
+    }
+  ],
+  "max_level": 3,
+  "roles": [
+    "magic"
+  ],
+  "scaling": {
+    "base": 4,
+    "item": "minecraft:amethyst_shard",
+    "multiplier": 2.0
+  }
+}

@@ -6,6 +6,10 @@ import com.titammods.hephaestus_tools.api.item.IModifiable;
 import com.titammods.hephaestus_tools.compat.neovitae.NeoVitaeCompat;
 import com.titammods.hephaestus_tools.compat.neovitae.StaffModifiers;
 import com.titammods.hephaestus_tools.registry.ModItems;
+import com.titammods.hephaestus_tools.table.upgrade.BuiltInUpgrades;
+import com.titammods.hephaestus_tools.table.upgrade.UpgradeCost;
+import com.titammods.hephaestus_tools.table.upgrade.UpgradeDefinition;
+import com.titammods.hephaestus_tools.table.upgrade.UpgradeManager;
 import com.titammods.hephaestus_tools.tables.menu.WorkbenchMenu;
 import com.titammods.hephaestus_tools.tools.modifier.ModifierEffects;
 import com.titammods.hephaestus_tools.tools.nbt.ToolConstructionData;
@@ -14,9 +18,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -46,27 +50,24 @@ public class ToolUpgrades {
         return currentLevel(tool, up) == 0 && usedSlots(tool) >= unlockedSlots(tool);
     }
 
-    private static final Map<String, Set<String>> BUILT_IN_INCOMPATIBLE = Map.ofEntries(
-            Map.entry("silk_touch", Set.of("fortune", "looting")),
-            Map.entry("fortune",    Set.of("silk_touch")),
-            Map.entry("looting",    Set.of("silk_touch")),
-            Map.entry("corrosive_infusion",   Set.of("destructive_infusion", "steadfast_infusion", "vengeful_infusion")),
-            Map.entry("destructive_infusion", Set.of("corrosive_infusion", "steadfast_infusion", "vengeful_infusion")),
-            Map.entry("steadfast_infusion",   Set.of("corrosive_infusion", "destructive_infusion", "vengeful_infusion")),
-            Map.entry("vengeful_infusion",    Set.of("corrosive_infusion", "destructive_infusion", "steadfast_infusion")));
-
-    private static final Map<String, Set<String>> INCOMPATIBLE = new HashMap<>(BUILT_IN_INCOMPATIBLE);
+    private static final Map<String, Set<String>> INCOMPATIBLE = new HashMap<>();
 
     private static final Map<Item, Set<ToolRole>> TOOL_ROLES = new HashMap<>();
     private static boolean built = false;
 
     public static boolean hasIncompatible(ItemStack tool, ToolUpgrade up) {
         ensure();
-        Set<String> banned = INCOMPATIBLE.get(up.id().getPath());
-        if (banned == null) return false;
         for (ToolConstructionData.ModifierEntry e : ToolStack.getModifiers(tool))
-            if (e.level() > 0 && banned.contains(e.id().getPath())) return true;
+            if (e.level() > 0 && !e.id().equals(up.id()) && conflicts(up, e.id())) return true;
         return false;
+    }
+
+    private static boolean conflicts(ToolUpgrade up, Identifier other) {
+        if (up.definition().incompatible().contains(other)) return true;
+        if (find(other).filter(o -> o.definition().incompatible().contains(up.id())).isPresent()) return true;
+        if (UpgradeManager.getInstance().get(up.id()).isPresent()) return false;
+        Set<String> banned = INCOMPATIBLE.get(up.id().getPath());
+        return banned != null && banned.contains(other.getPath());
     }
 
     public static int usedSlots(ItemStack tool) {
@@ -83,22 +84,15 @@ public class ToolUpgrades {
         if (built) return;
         built = true;
 
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.REINFORCED, "upgrade.hephaestus_tools.reinforced",
-                EnumSet.of(ToolRole.MINING, ToolRole.COMBAT, ToolRole.HARVEST), 5, Items.OBSIDIAN, 6, icon("upgrades/reach.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.HASTE, "upgrade.hephaestus_tools.haste",
-                EnumSet.of(ToolRole.MINING), 10, Items.REDSTONE_BLOCK, 4, icon("upgrades/attack_speed.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.FORTUNE, "upgrade.hephaestus_tools.fortune",
-                EnumSet.of(ToolRole.MINING, ToolRole.HARVEST), 10, Items.DIAMOND, 3, icon("upgrades/critical.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.SHARPNESS, "upgrade.hephaestus_tools.sharpness",
-                EnumSet.of(ToolRole.COMBAT), 10, Items.DIAMOND, 2, icon("upgrades/damage.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.LOOTING, "upgrade.hephaestus_tools.looting",
-                EnumSet.of(ToolRole.COMBAT), 10, Items.EMERALD, 4, icon("upgrades/critical.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.SILK_TOUCH, "modifier.hephaestus_tools.silk_touch",
-                EnumSet.of(ToolRole.MINING, ToolRole.HARVEST), 1, Items.ECHO_SHARD, 6, icon("upgrades/reach.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.FLAME, "modifier.hephaestus_tools.flame",
-                EnumSet.of(ToolRole.COMBAT), 1, Items.BLAZE_ROD, 8, icon("upgrades/damage.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.SWEEPING, "modifier.hephaestus_tools.sweeping",
-                EnumSet.of(ToolRole.COMBAT), 3, Items.DIAMOND, 2, icon("upgrades/attack_speed.png")));
+        Map<Identifier, UpgradeDefinition> defaults = BuiltInUpgrades.definitions();
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.REINFORCED, "upgrade.hephaestus_tools.reinforced", defaults.get(ModifierEffects.REINFORCED), icon("upgrades/reach.png")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.HASTE, "upgrade.hephaestus_tools.haste", defaults.get(ModifierEffects.HASTE), icon("upgrades/attack_speed.png")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.FORTUNE, "upgrade.hephaestus_tools.fortune", defaults.get(ModifierEffects.FORTUNE), icon("upgrades/critical.png")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.SHARPNESS, "upgrade.hephaestus_tools.sharpness", defaults.get(ModifierEffects.SHARPNESS), icon("upgrades/damage.png")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.LOOTING, "upgrade.hephaestus_tools.looting", defaults.get(ModifierEffects.LOOTING), icon("upgrades/critical.png")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.SILK_TOUCH, "modifier.hephaestus_tools.silk_touch", defaults.get(ModifierEffects.SILK_TOUCH), icon("upgrades/reach.png")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.FLAME, "modifier.hephaestus_tools.flame", defaults.get(ModifierEffects.FLAME), icon("upgrades/damage.png")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.SWEEPING, "modifier.hephaestus_tools.sweeping", defaults.get(ModifierEffects.SWEEPING), icon("upgrades/attack_speed.png")));
 
         role(ModItems.PICKAXE.get(), ToolRole.MINING);
         role(ModItems.EXCAVATOR.get(), ToolRole.MINING);
@@ -142,6 +136,7 @@ public class ToolUpgrades {
         List<ToolUpgrade> out = new ArrayList<>();
         if (roles.isEmpty()) return out;
         for (ToolUpgrade u : REGISTRY) {
+            if (!u.enabled()) continue;
             for (ToolRole r : u.roles()) {
                 if (roles.contains(r)) { out.add(u); break; }
             }
@@ -154,6 +149,16 @@ public class ToolUpgrades {
         return REGISTRY.stream().filter(up -> up.id().equals(id)).findFirst();
     }
 
+    public static int indexOf(ToolUpgrade up) {
+        ensure();
+        return REGISTRY.indexOf(up);
+    }
+
+    public static Optional<ToolUpgrade> byIndex(int index) {
+        ensure();
+        return index >= 0 && index < REGISTRY.size() ? Optional.of(REGISTRY.get(index)) : Optional.empty();
+    }
+
     public static int currentLevel(ItemStack tool, ToolUpgrade up) {
         for (ToolConstructionData.ModifierEntry e : ToolStack.getModifiers(tool)) {
             if (e.id().equals(up.id())) return e.level();
@@ -161,64 +166,84 @@ public class ToolUpgrades {
         return 0;
     }
 
-    public static int countIn(Player p, Item item) {
-        if (p == null) return 0;
-        int n = 0;
+    public record CostStatus(UpgradeCost cost, int owned, boolean met) {
+
+        public int missing() {
+            return met ? 0 : Math.max(1, cost.count() - owned);
+        }
+    }
+
+    public static boolean usesBench(Player p) {
+        return p != null && p.containerMenu instanceof WorkbenchMenu m && m.getActiveTab() == 1;
+    }
+
+    private static List<ItemStack> benchStacks(Player p) {
+        List<ItemStack> out = new ArrayList<>();
+        if (usesBench(p) && p.containerMenu instanceof WorkbenchMenu m)
+            for (int i = 0; i < WorkbenchMenu.UPGRADE_SLOTS; i++) out.add(m.input(i));
+        return out;
+    }
+
+    private static List<ItemStack> sources(Player p, boolean loose) {
+        List<ItemStack> out = benchStacks(p);
         var inv = p.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack s = inv.getItem(i);
-            if (!s.isEmpty() && s.getItem() == item) n += s.getCount();
+        for (int i = 0; i < inv.getContainerSize(); i++) out.add(inv.getItem(i));
+        if (loose && p.containerMenu instanceof WorkbenchMenu m) out.add(m.getCarried());
+        return out;
+    }
+
+    public static List<Integer> payOrder(List<UpgradeCost> costs) {
+        List<Integer> order = new ArrayList<>(costs.size());
+        for (int i = 0; i < costs.size(); i++) order.add(i);
+        if (costs.size() > 1 && costs.stream().anyMatch(cost -> cost.tag().isPresent()))
+            order.sort(Comparator.comparingInt(i -> costs.get(i).item().isPresent() ? 0 : costs.get(i).options().size()));
+        return order;
+    }
+
+    public static int[] allocate(List<ItemStack> sources, List<UpgradeCost> costs, int[] taken) {
+        int[] paid = new int[costs.size()];
+        for (int c : payOrder(costs)) {
+            UpgradeCost cost = costs.get(c);
+            for (int s = 0; s < sources.size() && paid[c] < cost.count(); s++) {
+                int free = sources.get(s).getCount() - taken[s];
+                if (free <= 0 || !cost.matches(sources.get(s))) continue;
+                int used = Math.min(cost.count() - paid[c], free);
+                taken[s] += used;
+                paid[c] += used;
+            }
         }
-        if (p.containerMenu instanceof WorkbenchMenu m) {
-            ItemStack staged = m.input(0);
-            if (!staged.isEmpty() && staged.getItem() == item) n += staged.getCount();
-            ItemStack held = m.getCarried();
-            if (!held.isEmpty() && held.getItem() == item) n += held.getCount();
-        }
-        return n;
+        return paid;
     }
 
-    public static int inventoryCount(Player p, Item item) {
-        if (p == null) return 0;
-        int n = 0;
-        var inv = p.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack s = inv.getItem(i);
-            if (!s.isEmpty() && s.getItem() == item) n += s.getCount();
-        }
-        return n;
-    }
-
-    public static int benchCount(Player p, Item item) {
-        return stagedCount(p, item) + inventoryCount(p, item);
-    }
-
-    public static int stagedExtraCount(Player p, Item item) {
-        if (p == null || !(p.containerMenu instanceof WorkbenchMenu m)) return 0;
-        int n = 0;
-        for (int i = 1; i <= WorkbenchMenu.EXTRA_SLOTS; i++) {
-            ItemStack s = m.input(i);
-            if (!s.isEmpty() && s.getItem() == item) n += s.getCount();
-        }
-        return n;
-    }
-
-    public static int extraCount(Player p, Item item) {
-        return stagedExtraCount(p, item) + inventoryCount(p, item);
-    }
-
-    public static boolean hasExtras(Player p, ToolUpgrade up, int targetLevel) {
-        for (ItemStack extra : up.extraCosts(targetLevel))
-            if (extraCount(p, extra.getItem()) < extra.getCount()) return false;
+    private static boolean covers(int[] paid, List<UpgradeCost> costs) {
+        for (int i = 0; i < paid.length; i++) if (paid[i] < costs.get(i).count()) return false;
         return true;
     }
 
-    public static int stagedCount(Player p, Item item) {
-        if (p != null && p.containerMenu instanceof WorkbenchMenu m) {
-            ItemStack staged = m.input(0);
-            if (!staged.isEmpty() && staged.getItem() == item) return staged.getCount();
+    public static List<CostStatus> costStatus(Player p, ToolUpgrade up, int targetLevel, boolean loose) {
+        List<UpgradeCost> costs = up.costs(targetLevel);
+        List<ItemStack> sources = p == null ? List.of() : sources(p, loose);
+        int[] paid = allocate(sources, costs, new int[sources.size()]);
+        List<CostStatus> out = new ArrayList<>(costs.size());
+        for (int i = 0; i < costs.size(); i++) {
+            int owned = 0;
+            for (ItemStack stack : sources) if (costs.get(i).matches(stack)) owned += stack.getCount();
+            out.add(new CostStatus(costs.get(i), owned, paid[i] >= costs.get(i).count()));
         }
-        return 0;
+        return out;
+    }
+
+    public static boolean canFill(Player p, ItemStack tool, ToolUpgrade up) {
+        if (!usesBench(p)) return false;
+        List<UpgradeCost> costs = up.costs(currentLevel(tool, up) + 1);
+        List<ItemStack> bench = benchStacks(p);
+        int[] paid = allocate(bench, costs, new int[bench.size()]);
+        var inv = p.getInventory();
+        for (int c = 0; c < costs.size(); c++) {
+            if (paid[c] >= costs.get(c).count()) continue;
+            for (int i = 0; i < inv.getContainerSize(); i++) if (costs.get(c).matches(inv.getItem(i))) return true;
+        }
+        return false;
     }
 
     public static boolean canApply(Player p, ItemStack tool, ToolUpgrade up) {
@@ -237,65 +262,37 @@ public class ToolUpgrades {
         int lvl = currentLevel(tool, up);
         if (lvl >= up.maxLevel()) return false;
         if (lvl == 0 && usedSlots(tool) >= unlockedSlots(tool)) return false;
-        boolean bench = p.containerMenu instanceof WorkbenchMenu;
-        if (!bench && p.getAbilities().instabuild) return true;
-        int have = loose || !bench ? countIn(p, up.costItem()) : benchCount(p, up.costItem());
-        return have >= up.costFor(lvl + 1) && hasExtras(p, up, lvl + 1);
+        List<UpgradeCost> costs = up.costs(lvl + 1);
+        if (costs.isEmpty()) return false;
+        if (!(p.containerMenu instanceof WorkbenchMenu) && p.getAbilities().instabuild) return true;
+        List<ItemStack> sources = sources(p, loose);
+        return covers(allocate(sources, costs, new int[sources.size()]), costs);
     }
 
     public static boolean apply(Player p, ItemStack tool, ToolUpgrade up) {
         if (!canApply(p, tool, up)) return false;
         int next = currentLevel(tool, up) + 1;
-        if (p.containerMenu instanceof WorkbenchMenu || !p.getAbilities().instabuild) {
-            consume(p, up.costItem(), up.costFor(next));
-            for (ItemStack extra : up.extraCosts(next)) consumeExtra(p, extra.getItem(), extra.getCount());
-        }
+        if (p.containerMenu instanceof WorkbenchMenu || !p.getAbilities().instabuild) pay(p, up.costs(next));
         ToolStack.addModifier(tool, new ToolConstructionData.ModifierEntry(up.id(), next));
         ToolStack.recalculate(tool);
         return true;
     }
 
-    private static void consume(Player p, Item item, int amount) {
-        if (p.containerMenu instanceof WorkbenchMenu m) {
-            ItemStack staged = m.input(0);
-            if (!staged.isEmpty() && staged.getItem() == item) {
-                int used = Math.min(amount, staged.getCount());
-                ItemStack rest = staged.copy();
-                rest.shrink(used);
-                m.getBlockEntity().getInputSlots().setStackInSlot(0, rest);
-                amount -= used;
+    private static void pay(Player p, List<UpgradeCost> costs) {
+        List<ItemStack> sources = sources(p, false);
+        int[] taken = new int[sources.size()];
+        allocate(sources, costs, taken);
+        int benchSize = benchStacks(p).size();
+        for (int s = 0; s < taken.length; s++) {
+            if (taken[s] == 0) continue;
+            if (s >= benchSize) {
+                sources.get(s).shrink(taken[s]);
+            } else if (p.containerMenu instanceof WorkbenchMenu m) {
+                ItemStack rest = sources.get(s).copy();
+                rest.shrink(taken[s]);
+                m.getBlockEntity().getInputSlots().setStackInSlot(s, rest);
             }
         }
-        takeFromInventory(p, item, amount);
+        p.getInventory().setChanged();
     }
-
-    private static void consumeExtra(Player p, Item item, int amount) {
-        if (p.containerMenu instanceof WorkbenchMenu m) {
-            for (int i = 1; i <= WorkbenchMenu.EXTRA_SLOTS && amount > 0; i++) {
-                ItemStack staged = m.input(i);
-                if (staged.isEmpty() || staged.getItem() != item) continue;
-                int used = Math.min(amount, staged.getCount());
-                ItemStack rest = staged.copy();
-                rest.shrink(used);
-                m.getBlockEntity().getInputSlots().setStackInSlot(i, rest);
-                amount -= used;
-            }
-        }
-        takeFromInventory(p, item, amount);
-    }
-
-    private static void takeFromInventory(Player p, Item item, int amount) {
-        if (amount <= 0) return;
-        var inv = p.getInventory();
-        int remaining = amount;
-        for (int i = 0; i < inv.getContainerSize() && remaining > 0; i++) {
-            ItemStack s = inv.getItem(i);
-            if (!s.isEmpty() && s.getItem() == item) {
-                int take = Math.min(remaining, s.getCount());
-                s.shrink(take);
-                remaining -= take;
-            }
-        }
-        if (remaining < amount) inv.setChanged();
-    }
-}
+}

@@ -33,7 +33,7 @@ public class ArsenalTableMenu extends AbstractContainerMenu {
 
     public static final int SELECT_BASE = 100, REPAIR = 150, ASSEMBLE = 160;
     public static final int MACHINE_SLOTS = 6;
-    public static final int TAB_BASE = 10, APPLY_BASE = 200;
+    public static final int TAB_BASE = 10, APPLY_BASE = 1000, UPGRADE_LIMIT = 1000;
     public static final int MASTERY_SELECT_BASE = 300;
     public static final int REPAIR_DIVISOR = 4;
 
@@ -266,12 +266,11 @@ public class ArsenalTableMenu extends AbstractContainerMenu {
             broadcastChanges();
             return true;
         }
-        if (activeTab == 1 && id >= APPLY_BASE && id < MASTERY_SELECT_BASE) {
-            var upgrades = ToolUpgrades.availableFor(tool().getItem());
-            int index = id - APPLY_BASE;
-            if (index < 0 || index >= upgrades.size() || !ToolStack.isInitialized(tool())) return false;
+        if (activeTab == 1 && id >= APPLY_BASE && id < APPLY_BASE + UPGRADE_LIMIT) {
+            var upgrade = ToolUpgrades.byIndex(id - APPLY_BASE);
+            if (upgrade.isEmpty() || !ToolStack.isInitialized(tool())) return false;
             ItemStack upgraded = tool().copyWithCount(1);
-            if (!ToolUpgrades.apply(player, upgraded, upgrades.get(index))) return false;
+            if (!ToolUpgrades.apply(player, upgraded, upgrade.get())) return false;
             blockEntity.getUpgradeSlot().setStackInSlot(0, upgraded);
             blockEntity.setChanged();
             broadcastChanges();

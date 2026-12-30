@@ -1,0 +1,58 @@
+{
+  "levels": {
+    "10": {
+      "items": [
+        {
+          "item": "minecraft:mace"
+        },
+        {
+          "item": "minecraft:dragon_egg"
+        }
+      ],
+      "scaling": true
+    },
+    "6": {
+      "items": [
+        {
+          "count": 5,
+          "item": "minecraft:nether_star"
+        }
+      ],
+      "scaling": true
+    },
+    "7": {
+      "items": [
+        {
+          "item": "minecraft:torchflower"
+        }
+      ],
+      "scaling": true
+    },
+    "8": {
+      "items": [
+        {
+          "item": "minecraft:dried_ghast"
+        }
+      ],
+      "scaling": true
+    },
+    "9": {
+      "items": [
+        {
+          "count": 64,
+          "item": "minecraft:pale_oak_log"
+        }
+      ],
+      "scaling": true
+    }
+  },
+  "max_level": 10,
+  "roles": [
+    "mining"
+  ],
+  "scaling": {
+    "base": 4,
+    "item": "minecraft:redstone_block",
+    "multiplier": 2.0
+  }
+}

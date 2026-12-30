@@ -615,7 +615,7 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
             else { readyButton(g, bx, sy, bw, DOCK_H, ready, ready && bh, tr("craft")); if (ready) tip(bx, sy, bw, DOCK_H, tr("craft_hint")); }
         } else if (tab == 1) {
             if (!toolReady()) { readyButton(g, bx, sy, bw, DOCK_H, false, false, tr("install_modifier")); return; }
-            ItemStack staged = menu.input(0);
+            ItemStack staged = staged();
             ToolUpgrade su = stagedUpgrade();
             boolean isPart = staged.getItem() instanceof ToolPartItem;
             if (isPart) {
@@ -1007,7 +1007,7 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
                 int ay = ry + 1 + Math.round(pulse * 1.5f), ax = rx + 16;
                 fill(g, ax + 2, ay, 1, 1, INK_GREEN); fill(g, ax + 1, ay + 1, 3, 1, INK_GREEN); fill(g, ax, ay + 2, 5, 1, INK_GREEN); fill(g, ax + 1, ay + 3, 3, 2, INK_GREEN);
             }
-            if (!held.isEmpty() && up.costItem() == held.getItem() && can)
+            if (can && up.accepts(held, level + 1))
                 border(g, rx - 2, ry - 2, 26, 26, ((int) (0x70 + 0x8F * pulse) << 24) | (INK_BLUE & 0xFFFFFF));
             richTip(x - 3, ry - 2, w + 6, ROW - 2, modifierTip(up, level));
         }
@@ -1097,7 +1097,7 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
         } else {
             centered(g, tr("max_level"), x + w / 2, y + 4, w, .8f, INK_ORANGE);
         }
-        ItemStack staged = menu.input(0);
+        ItemStack staged = staged();
         int hy = placeAction();
         fillModY = -1;
         if (staged.isEmpty() || canFillModifier()) {
@@ -1123,32 +1123,15 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
     }
 
     private int costLine(GuiGraphicsExtractor g, ToolUpgrade up, int level, int x, int y, int w) {
-        int owned = ToolUpgrades.benchCount(minecraft.player, up.costItem());
-        int need = up.costFor(level + 1);
-        boolean ok = owned >= need;
-        ItemStack cost = new ItemStack(up.costItem());
-        icon(g, cost, x, y);
-        text(g, Component.literal(need + " x ").append(cost.getHoverName()), x + 13, y + 1, w - 13 - 28, .6f, INK);
-        textRight(g, Component.literal(String.valueOf(owned)), x + w, y + 1, 28, .62f, ok ? INK_GREEN : INK_RED);
-        tip(x, y - 1, w, 11, cost.getHoverName(), tr("drop_to_upgrade"));
-        y += 13;
-        for (ItemStack extra : up.extraCosts(level + 1)) {
-            int have = ToolUpgrades.extraCount(minecraft.player, extra.getItem());
-            icon(g, extra, x, y);
-            text(g, Component.literal(extra.getCount() + " x ").append(extra.getHoverName()), x + 13, y + 1, w - 13 - 28, .6f, INK);
-            textRight(g, Component.literal(String.valueOf(have)), x + w, y + 1, 28, .62f, have >= extra.getCount() ? INK_GREEN : INK_RED);
-            tip(x, y - 1, w, 11, extra.getHoverName());
+        for (var status : ToolUpgrades.costStatus(minecraft.player, up, level + 1, false)) {
+            Component name = status.cost().name();
+            icon(g, status.cost().icon(), x, y);
+            text(g, status.cost().label(), x + 13, y + 1, w - 13 - 28, .6f, INK);
+            textRight(g, Component.literal(String.valueOf(status.owned())), x + w, y + 1, 28, .62f, status.met() ? INK_GREEN : INK_RED);
+            tip(x, y - 1, w, 11, name, tr("drop_to_upgrade"));
             y += 13;
         }
         return y;
-    }
-
-    private void futureCosts(GuiGraphicsExtractor g, ToolUpgrade up, int level, int x, int y, int w) {
-        var line = Component.empty();
-        for (int lv = level + 2; lv <= Math.min(up.maxLevel(), level + 5); lv++)
-            line.append(Component.literal("Lv" + lv + " ").withColor(INK3 & 0xFFFFFF)).append(Component.literal("x" + up.costFor(lv) + "   ").withColor(INK2 & 0xFFFFFF));
-        text(g, line, x, y, w, .52f, INK3);
-        tip(x, y - 1, w, 9, tr("cost_future"));
     }
 
     private int inkStatPreview(GuiGraphicsExtractor g, ToolUpgrade up, int level, int x, int y, int w, int maxRows, boolean emphasise) {
@@ -1179,28 +1162,34 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
         return y;
     }
 
-    private ToolUpgrade stagedUpgrade() {
-        ItemStack st = menu.input(0);
-        if (st.isEmpty() || st.getItem() instanceof ToolPartItem || minecraft.player == null) return null;
-        ToolUpgrade pick = null;
-        for (int k = 0; k < upgrades().size(); k++) {
-            var up = upgrades().get(k);
-            if (up.costItem() != st.getItem()) continue;
-            boolean can = ToolUpgrades.canAfford(minecraft.player, menu.tool(), up);
-            if (k == selectedEntry) return up;
-            if (pick == null || (can && !ToolUpgrades.canAfford(minecraft.player, menu.tool(), pick))) pick = up;
+    private int stagedIndex() {
+        if (toolReady() && entryCount() > 0 && menu.getActiveTab() == 1 && !(menu.input(0).getItem() instanceof ToolPartItem)) {
+            ToolUpgrade up = upgrades().get(Mth.clamp(selectedEntry, 0, entryCount() - 1));
+            int target = ToolUpgrades.currentLevel(menu.tool(), up) + 1;
+            for (int i = 0; i < WorkbenchMenu.UPGRADE_SLOTS; i++) if (up.accepts(menu.input(i), target)) return i;
         }
-        return pick;
+        for (int i = 0; i < WorkbenchMenu.UPGRADE_SLOTS; i++) if (!menu.input(i).isEmpty()) return i;
+        return -1;
     }
 
-    private ToolUpgrade dropTarget(ItemStack held) {
-        if (held.isEmpty() || !toolReady() || minecraft.player == null) return null;
+    private ItemStack staged() {
+        int index = stagedIndex();
+        return index < 0 ? ItemStack.EMPTY : menu.input(index);
+    }
+
+    private ToolUpgrade stagedUpgrade() {
+        return upgradeFor(staged());
+    }
+
+    private ToolUpgrade upgradeFor(ItemStack stack) {
+        if (stack.isEmpty() || !toolReady() || minecraft == null || minecraft.player == null) return null;
         ToolUpgrade pick = null;
         for (int k = 0; k < upgrades().size(); k++) {
             var up = upgrades().get(k);
-            if (up.costItem() != held.getItem() || !ToolUpgrades.canAfford(minecraft.player, menu.tool(), up)) continue;
+            if (!up.accepts(stack, ToolUpgrades.currentLevel(menu.tool(), up) + 1)) continue;
             if (k == selectedEntry) return up;
-            if (pick == null) pick = up;
+            if (pick == null || (ToolUpgrades.canAfford(minecraft.player, menu.tool(), up)
+                    && !ToolUpgrades.canAfford(minecraft.player, menu.tool(), pick))) pick = up;
         }
         return pick;
     }
@@ -1439,15 +1428,10 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
             }
             if (!any) t.body(tr("effect_special"), INK2);
         } catch (RuntimeException ignored) { }
-        int need = up.costFor(level + 1), staged = ToolUpgrades.benchCount(minecraft.player, up.costItem());
         t.gap();
-        t.cost(new ItemStack(up.costItem()), Component.literal(need + " x ").append(new ItemStack(up.costItem()).getHoverName()),
-                Component.literal(staged + "/" + need), staged >= need ? INK_GREEN : INK_RED);
-        for (ItemStack extra : up.extraCosts(level + 1)) {
-            int have = ToolUpgrades.extraCount(minecraft.player, extra.getItem());
-            t.cost(extra, Component.literal(extra.getCount() + " x ").append(extra.getHoverName()),
-                    Component.literal(have + "/" + extra.getCount()), have >= extra.getCount() ? INK_GREEN : INK_RED);
-        }
+        for (var status : ToolUpgrades.costStatus(minecraft.player, up, level + 1, false))
+            t.cost(status.cost().icon(), status.cost().label(), Component.literal(status.owned() + "/" + status.cost().count()),
+                    status.met() ? INK_GREEN : INK_RED);
         t.gap();
         t.hint(tr("drop_to_upgrade"), INK_ORANGE);
         return t;
@@ -1618,7 +1602,7 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
                 return true;
             }
             if (fillModY >= 0 && canFillModifier() && in(mx, my, x, fillModY, w, 12)) { fillModifier(); return true; }
-            if (!menu.input(0).isEmpty() && dockBtnHit(mx, my)) {
+            if (!staged().isEmpty() && dockBtnHit(mx, my)) {
                 if (!(menu.input(0).getItem() instanceof ToolPartItem) && !stagedAttached()) { denied(); return true; }
                 ToolUpgrade up = stagedUpgrade();
                 if (menu.input(0).getItem() instanceof ToolPartItem) {
@@ -1666,8 +1650,7 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
 
     private ItemStack morphPreview() {
         if (menu.getActiveTab() != 1 || !toolReady() || minecraft == null || minecraft.player == null) return ItemStack.EMPTY;
-        ItemStack st = menu.input(0);
-        if (st.isEmpty() || st.getItem() instanceof ToolPartItem || !stagedAttached()) return ItemStack.EMPTY;
+        if (!stagedAttached()) return ItemStack.EMPTY;
         ToolUpgrade su = stagedUpgrade();
         if (su == null || !ToolUpgrades.canApply(minecraft.player, menu.tool(), su)) return ItemStack.EMPTY;
         try {
@@ -1681,7 +1664,7 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
     }
 
     private boolean stagedAttached() {
-        return menu.getActiveTab() == 1 && !menu.input(0).isEmpty() && !(menu.input(0).getItem() instanceof ToolPartItem);
+        return menu.getActiveTab() == 1 && !staged().isEmpty() && !(staged().getItem() instanceof ToolPartItem);
     }
 
     private boolean morphReady() { return morphWas && morphAge >= 0.3f; }
@@ -1693,7 +1676,7 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
 
     private void syncCinematicScene() {
         List<ItemStack> inputs = new ArrayList<>(4);
-        for (int i = 0; i < 4; i++) inputs.add(menu.getActiveTab() == 0 || (menu.getActiveTab() == 1 && i <= WorkbenchMenu.EXTRA_SLOTS) ? menu.input(i) : ItemStack.EMPTY);
+        for (int i = 0; i < 4; i++) inputs.add(menu.getActiveTab() == 0 || (menu.getActiveTab() == 1 && i < WorkbenchMenu.UPGRADE_SLOTS) ? menu.input(i) : ItemStack.EMPTY);
         ItemStack scenePreview = menu.getActiveTab() == 0 ? menu.preview() : ItemStack.EMPTY;
         ItemStack morph = morphPreview();
         boolean morphOn = !morph.isEmpty();
@@ -1704,7 +1687,7 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
         WorkbenchAssembly.sync(inputs, menu.getActiveTab() == 0 && !menu.isRepair() ? menu.parts().size() : 0);
 
         if (menu.getActiveTab() == 0 && menu.isRepair() && menu.isRepairMaterial(menu.input(0))) WorkbenchAssembly.attachNow(0, menu.input(0));
-        if (stagedAttached() && toolReady() && stagedUpgrade() != null) WorkbenchAssembly.attachNow(0, menu.input(0));
+        if (stagedAttached() && toolReady() && stagedUpgrade() != null) WorkbenchAssembly.attachNow(stagedIndex(), staged());
         boolean showGhost = menu.getActiveTab() == 0 && !menu.isRepair() && menu.output().isEmpty()
                 && menu.getSelectedTool() >= 0 && menu.getSelectedTool() < ToolAssembly.REGISTRY.size();
         WorkbenchAssembly.setGhost(showGhost
@@ -2014,65 +1997,8 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
     }
 
     private void applyUpgrade(ToolUpgrade up) {
-        int serverIndex = up == null ? -1 : ToolUpgrades.availableFor(menu.tool().getItem()).indexOf(up);
+        int serverIndex = up == null ? -1 : ToolUpgrades.indexOf(up);
         if (serverIndex >= 0 && ToolUpgrades.canApply(minecraft.player, menu.tool(), up)) startApply(serverIndex);
-    }
-
-    private static Component sq(int filled, int total) {
-        return Component.literal("\u25A0".repeat(Math.max(0, filled))).withColor(0xFFAA00)
-                .append(Component.literal("\u25A0".repeat(Math.max(0, total - filled))).withColor(0x555555));
-    }
-
-    private List<Component> wrapGray(Component c, int px) {
-        List<Component> out = new ArrayList<>();
-        for (var line : font.getSplitter().splitLines(c, px, net.minecraft.network.chat.Style.EMPTY))
-            out.add(Component.literal(line.getString()).withStyle(ChatFormatting.GRAY));
-        return out;
-    }
-
-    private Component[] modifierTooltip(ToolUpgrade up, int level) {
-        List<Component> t = new ArrayList<>();
-        int cat = categoryColor(up), maxL = up.maxLevel();
-        t.add(Component.translatable(up.nameKey()).withColor(cat & 0xFFFFFF));
-        Component sub = tr(categoryKey(up)).copy().withStyle(ChatFormatting.DARK_GRAY);
-        if (level > 0) sub = sub.copy().append(Component.literal("  Lv " + level + "/" + maxL + "  ").withColor(0xFFAA00)).append(sq(level, maxL));
-        t.add(sub);
-        t.addAll(wrapGray(Component.translatable("gui.hephaestus_tools.upgrade." + up.id().getPath() + ".desc"), 170));
-        if (level >= maxL) {
-            t.add(Component.empty());
-            t.add(tr("max_level").copy().withStyle(ChatFormatting.GOLD));
-            return t.toArray(new Component[0]);
-        }
-        t.add(Component.empty());
-        t.add(tr("next_level").copy().withStyle(ChatFormatting.DARK_GRAY));
-        try {
-            ItemStack after = details.copy();
-            ToolStack.addModifier(after, new ToolConstructionData.ModifierEntry(up.id(), level + 1));
-            ToolStack.recalculate(after);
-            String[] keys = {"stat_durability", "stat_speed", "stat_damage", "stat_agility"};
-            float[] a = {ToolStack.getDurability(details), ToolStack.getMiningSpeed(details), ToolStack.getAttackDamage(details), ToolStack.getAttackSpeed(details)};
-            float[] b = {ToolStack.getDurability(after), ToolStack.getMiningSpeed(after), ToolStack.getAttackDamage(after), ToolStack.getAttackSpeed(after)};
-            boolean any = false;
-            for (int i = 0; i < 4; i++) {
-                if (Math.abs(b[i] - a[i]) < 0.001f) continue;
-                any = true;
-                String from = i == 0 ? String.valueOf(Math.round(a[i])) : fmt1(a[i]);
-                String to = i == 0 ? String.valueOf(Math.round(b[i])) : fmt1(b[i]);
-                t.add(Component.literal(" ").append(tr(keys[i])).append(": " + from + " \u2192 " + to).withStyle(b[i] > a[i] ? ChatFormatting.GREEN : ChatFormatting.RED));
-            }
-            if (!any) t.add(Component.literal(" ").append(tr("effect_special")).withStyle(ChatFormatting.GRAY));
-        } catch (RuntimeException ignored) { }
-        int owned = ToolUpgrades.countIn(minecraft.player, up.costItem()), need = up.costFor(level + 1);
-        t.add(Component.literal(need + " x ").append(new ItemStack(up.costItem()).getHoverName()).append("  (" + owned + ")")
-                .withStyle(owned >= need ? ChatFormatting.GREEN : ChatFormatting.RED));
-        for (ItemStack extra : up.extraCosts(level + 1)) {
-            int have = ToolUpgrades.extraCount(minecraft.player, extra.getItem());
-            t.add(Component.literal(extra.getCount() + " x ").append(extra.getHoverName()).append("  (" + have + ")")
-                    .withStyle(have >= extra.getCount() ? ChatFormatting.GREEN : ChatFormatting.RED));
-        }
-        t.add(Component.empty());
-        t.add(tr(level > 0 ? "click_upgrade" : "click_install").copy().withStyle(ChatFormatting.YELLOW));
-        return t.toArray(new Component[0]);
     }
 
     private List<ToolConstructionData.ModifierEntry> installedModifiers() {
@@ -2198,45 +2124,6 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
         WorkbenchAssembly.setHover(hover);
     }
 
-    private void entryTooltip(GuiGraphicsExtractor g, int index, int mx, int my) {
-        var lines = new ArrayList<FormattedCharSequence>();
-        lines.addAll(font.split(entryName(index).copy().withStyle(ChatFormatting.GOLD), 180));
-        lines.addAll(font.split(entryDescription(index), 180));
-        if (menu.getActiveTab() == 1) {
-            var up = upgrades().get(index);
-            int level = ToolUpgrades.currentLevel(menu.tool(), up);
-            lines.add(Component.literal(level + " / " + up.maxLevel()).getVisualOrderText());
-            if (level < up.maxLevel()) {
-                int owned = ToolUpgrades.countIn(minecraft.player, up.costItem());
-                Component cost = tr("materials_required").copy().append(": " + up.costFor(level + 1) + " x ")
-                        .append(new ItemStack(up.costItem()).getHoverName());
-                lines.addAll(font.split(cost, 180));
-                for (ItemStack extra : up.extraCosts(level + 1)) {
-                    int have = ToolUpgrades.extraCount(minecraft.player, extra.getItem());
-                    lines.addAll(font.split(Component.literal(extra.getCount() + " x ").append(extra.getHoverName()).append("  (" + have + ")")
-                            .withStyle(have >= extra.getCount() ? ChatFormatting.GREEN : ChatFormatting.RED), 180));
-                }
-                lines.addAll(font.split(tr("materials_owned").copy().append(": " + owned)
-                        .withStyle(owned >= up.costFor(level + 1) ? ChatFormatting.GREEN : ChatFormatting.RED), 180));
-                if (owned < up.costFor(level + 1)) lines.addAll(font.split(
-                        Component.translatable("gui.hephaestus_tools.build.materials_missing", up.costFor(level + 1) - owned)
-                                .withStyle(ChatFormatting.RED), 180));
-                if (level == 0 && ToolUpgrades.usedSlots(menu.tool()) >= ToolUpgrades.unlockedSlots(menu.tool()))
-                    lines.addAll(font.split(tr("no_modifier_slots").copy().withStyle(ChatFormatting.RED), 180));
-                if (ToolUpgrades.canAfford(minecraft.player, menu.tool(), up))
-                    lines.addAll(font.split(tr("ready_to_apply").copy().withStyle(ChatFormatting.GREEN), 180));
-            } else lines.add(tr("max_level").getVisualOrderText());
-        } else {
-            String chosen = ToolMastery.selected(menu.tool());
-            lines.addAll(font.split(tr(chosen.isEmpty() ? "mastery_permanent" : "mastery_locked")
-                    .copy().withStyle(ChatFormatting.GOLD), 180));
-            var requirement = Component.translatable("gui.hephaestus_tools.build.mastery_requires_level", MasteryLevel.T1);
-            if (ToolXp.getLevel(menu.tool()) < MasteryLevel.T1) requirement.withStyle(ChatFormatting.RED);
-            lines.addAll(font.split(requirement, 180));
-        }
-        g.setTooltipForNextFrame(font, lines, mx, my);
-    }
-
     private List<ToolUpgrade> upgrades() { return visibleUpgrades; }
 
     private void refreshEntries() {
@@ -2329,54 +2216,48 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
                 return true;
             }
             Slot st = menu.slots.get(1);
-            if (menu.getActiveTab() == 1 && toolReady() && st.isActive() && st.mayPlace(carried)
+            if (menu.getActiveTab() == 1 && toolReady() && carried.getItem() instanceof ToolPartItem && st.isActive() && st.mayPlace(carried)
                     && (st.getItem().isEmpty() || ItemStack.isSameItemSameComponents(st.getItem(), carried))) {
-                ToolUpgrade up = null;
-                for (ToolUpgrade u : upgrades()) if (u.costItem() == carried.getItem()) { up = u; break; }
-                int put = carried.getCount();
-                if (up != null) {
-                    int missing = up.costFor(ToolUpgrades.currentLevel(menu.tool(), up) + 1) - (st.getItem().isEmpty() ? 0 : st.getItem().getCount());
-                    if (missing <= 0) { denied(); return true; }
-                    put = Math.min(put, missing);
-                }
-                if (put >= carried.getCount()) slotClicked(st, st.index, 0, ContainerInput.PICKUP);
-                else for (int k = 0; k < put; k++) slotClicked(st, st.index, 1, ContainerInput.PICKUP);
-                if (up != null) { selectedEntry = Math.max(0, upgrades().indexOf(up)); ensureVisible(); }
+                slotClicked(st, st.index, 0, ContainerInput.PICKUP);
                 return true;
             }
-            if (menu.getActiveTab() == 1 && toolReady() && dropExtra(carried)) return true;
+            if (menu.getActiveTab() == 1 && toolReady() && dropMaterial(carried)) return true;
             if (menu.getActiveTab() == 1 && toolReady() && spot != null && overTool(spot)) denied();
         }
         return false;
     }
 
-    private boolean dropExtra(ItemStack carried) {
-        if (!menu.acceptsExtra(carried)) return false;
-        int need = 0;
-        for (ItemStack extra : menu.pendingExtras()) if (extra.getItem() == carried.getItem()) need = Math.max(need, extra.getCount());
-        int target = -1;
-        for (int i = 1; i <= WorkbenchMenu.EXTRA_SLOTS && target < 0; i++)
-            if (ItemStack.isSameItemSameComponents(menu.input(i), carried)) target = i;
-        for (int i = 1; i <= WorkbenchMenu.EXTRA_SLOTS && target < 0; i++)
-            if (menu.input(i).isEmpty()) target = i;
-        if (target < 0) { denied(); return true; }
+    private boolean dropMaterial(ItemStack carried) {
+        ToolUpgrade up = upgradeFor(carried);
+        if (up == null) return false;
+        int missing = 0;
+        for (var cost : up.costs(ToolUpgrades.currentLevel(menu.tool(), up) + 1)) {
+            if (!cost.matches(carried)) continue;
+            int placed = 0;
+            for (int i = 0; i < WorkbenchMenu.UPGRADE_SLOTS; i++) if (cost.matches(menu.input(i))) placed += menu.input(i).getCount();
+            missing = Math.max(missing, cost.count() - placed);
+        }
+        int target = menu.stageSlot(carried);
+        if (missing <= 0 || target < 0) { denied(); return true; }
         Slot slot = menu.slots.get(target + 1);
-        if (!slot.mayPlace(carried)) { denied(); return true; }
-        int missing = need - menu.input(target).getCount();
-        if (missing <= 0) { denied(); return true; }
+        if (!slot.isActive() || !slot.mayPlace(carried)) { denied(); return true; }
         int put = Math.min(carried.getCount(), missing);
         if (put >= carried.getCount()) slotClicked(slot, slot.index, 0, ContainerInput.PICKUP);
         else for (int k = 0; k < put; k++) slotClicked(slot, slot.index, 1, ContainerInput.PICKUP);
+        selectedEntry = Math.max(0, upgrades().indexOf(up));
+        ensureVisible();
         return true;
     }
 
     private void releaseBench(int newSel) {
-        if (menu.getActiveTab() != 1) return;
-        Slot st = menu.slots.get(1);
-        if (!st.isActive() || st.getItem().isEmpty()) return;
-        var ups = upgrades();
-        if (newSel >= 0 && newSel < ups.size() && st.getItem().getItem() == ups.get(newSel).costItem()) return;
-        slotClicked(st, st.index, 0, ContainerInput.QUICK_MOVE);
+        if (menu.getActiveTab() != 1 || newSel < 0 || newSel >= upgrades().size()) return;
+        ToolUpgrade up = upgrades().get(newSel);
+        int target = ToolUpgrades.currentLevel(menu.tool(), up) + 1;
+        for (int i = 0; i < WorkbenchMenu.UPGRADE_SLOTS; i++) {
+            Slot slot = menu.slots.get(i + 1);
+            if (!slot.isActive() || slot.getItem().isEmpty() || up.accepts(slot.getItem(), target)) continue;
+            slotClicked(slot, slot.index, 0, ContainerInput.QUICK_MOVE);
+        }
     }
 
     private static boolean overTool(float[] pad) { return pad[0] * pad[0] + pad[1] * pad[1] < 0.36f * 0.36f; }
@@ -2394,27 +2275,14 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
 
     private boolean canFillModifier() {
         if (menu.getActiveTab() != 1 || !toolReady() || !menu.getCarried().isEmpty() || minecraft == null || minecraft.player == null || entryCount() == 0) return false;
-        ToolUpgrade up = upgrades().get(Mth.clamp(selectedEntry, 0, entryCount() - 1));
-        int lvl = ToolUpgrades.currentLevel(menu.tool(), up);
-        if (lvl >= up.maxLevel()) return false;
-        ItemStack bench = menu.input(0);
-        int have = bench.is(up.costItem()) ? bench.getCount() : 0;
-        var inv = minecraft.player.getInventory();
-        if (have < Math.min(99, up.costFor(lvl + 1)))
-            for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).is(up.costItem())) return true;
-        for (ItemStack extra : up.extraCosts(lvl + 1)) {
-            if (ToolUpgrades.stagedExtraCount(minecraft.player, extra.getItem()) >= extra.getCount()) continue;
-            if (ToolUpgrades.inventoryCount(minecraft.player, extra.getItem()) > 0) return true;
-        }
-        return false;
+        return ToolUpgrades.canFill(minecraft.player, menu.tool(), upgrades().get(Mth.clamp(selectedEntry, 0, entryCount() - 1)));
     }
 
     private void fillModifier() {
         ToolUpgrade up = upgrades().get(Mth.clamp(selectedEntry, 0, entryCount() - 1));
-        int serverIndex = ToolUpgrades.availableFor(menu.tool().getItem()).indexOf(up);
+        int serverIndex = ToolUpgrades.indexOf(up);
         if (serverIndex < 0) return;
         WorkbenchAssembly.expectAutoAttach();
-        if (menu.input(0).is(up.costItem())) WorkbenchAssembly.attachNow(0, menu.input(0));
         send(WorkbenchMenu.FILL_MOD_BASE + serverIndex);
         click();
     }
@@ -2529,8 +2397,7 @@ public class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
         if (WorkbenchCraft.isBusy()) return;
         inspect = false;
         click();
-        var ups = ToolUpgrades.availableFor(menu.tool().getItem());
-        ItemStack material = serverIndex >= 0 && serverIndex < ups.size() ? new ItemStack(ups.get(serverIndex).costItem()) : ItemStack.EMPTY;
+        ItemStack material = staged().copyWithCount(1);
         if (skipCinematic()) { send(WorkbenchMenu.APPLY_BASE + serverIndex); quickDone(); return; }
         ItemStack shown = morphPreview();
         if (shown.isEmpty()) shown = menu.tool();
