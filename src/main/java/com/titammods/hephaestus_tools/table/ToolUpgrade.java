@@ -1,5 +1,6 @@
 package com.titammods.hephaestus_tools.table;
 
+import com.titammods.hephaestus_tools.HephaestusTools;
 import com.titammods.hephaestus_tools.table.upgrade.UpgradeCost;
 import com.titammods.hephaestus_tools.table.upgrade.UpgradeDefinition;
 import com.titammods.hephaestus_tools.table.upgrade.UpgradeManager;
@@ -12,8 +13,20 @@ import java.util.Set;
 
 public record ToolUpgrade(Identifier id, String nameKey, UpgradeDefinition defaults, Identifier icon) {
 
+    private static final String ICON_FOLDER = "textures/gui/forge_table/modifier_icon/";
+    private static final String WORKBENCH_ICON_FOLDER = "textures/gui/forge_table/workbench/modifier_icon/";
+
     public ToolUpgrade(Identifier id, String nameKey, Set<ToolRole> roles, int maxLevel, Item costItem, int baseCost, Identifier icon) {
         this(id, nameKey, UpgradeDefinition.scaling(roles, maxLevel, costItem, baseCost), icon);
+    }
+
+    public static Identifier modifierIcon(String name) {
+        return Identifier.fromNamespaceAndPath(HephaestusTools.MOD_ID, ICON_FOLDER + "modifier_" + name + ".png");
+    }
+
+    public Identifier workbenchIcon() {
+        return icon.getNamespace().equals(HephaestusTools.MOD_ID) && icon.getPath().startsWith(ICON_FOLDER)
+                ? icon.withPath(WORKBENCH_ICON_FOLDER + icon.getPath().substring(ICON_FOLDER.length())) : icon;
     }
 
     public UpgradeDefinition definition() {

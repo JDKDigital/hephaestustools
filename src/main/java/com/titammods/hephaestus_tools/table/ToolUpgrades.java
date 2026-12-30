@@ -75,24 +75,19 @@ public class ToolUpgrades {
                 .map(ToolConstructionData.ModifierEntry::id).distinct().count();
     }
 
-    private static Identifier icon(String p) {
-        return Identifier.fromNamespaceAndPath("hephaestus_tools",
-                "textures/gui/arsenal_table/recipe_icons/" + p);
-    }
-
     private static void ensure() {
         if (built) return;
         built = true;
 
         Map<Identifier, UpgradeDefinition> defaults = BuiltInUpgrades.definitions();
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.REINFORCED, "upgrade.hephaestus_tools.reinforced", defaults.get(ModifierEffects.REINFORCED), icon("upgrades/reach.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.HASTE, "upgrade.hephaestus_tools.haste", defaults.get(ModifierEffects.HASTE), icon("upgrades/attack_speed.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.FORTUNE, "upgrade.hephaestus_tools.fortune", defaults.get(ModifierEffects.FORTUNE), icon("upgrades/critical.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.SHARPNESS, "upgrade.hephaestus_tools.sharpness", defaults.get(ModifierEffects.SHARPNESS), icon("upgrades/damage.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.LOOTING, "upgrade.hephaestus_tools.looting", defaults.get(ModifierEffects.LOOTING), icon("upgrades/critical.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.SILK_TOUCH, "modifier.hephaestus_tools.silk_touch", defaults.get(ModifierEffects.SILK_TOUCH), icon("upgrades/reach.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.FLAME, "modifier.hephaestus_tools.flame", defaults.get(ModifierEffects.FLAME), icon("upgrades/damage.png")));
-        REGISTRY.add(new ToolUpgrade(ModifierEffects.SWEEPING, "modifier.hephaestus_tools.sweeping", defaults.get(ModifierEffects.SWEEPING), icon("upgrades/attack_speed.png")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.REINFORCED, "upgrade.hephaestus_tools.reinforced", defaults.get(ModifierEffects.REINFORCED), ToolUpgrade.modifierIcon("reinforced")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.HASTE, "upgrade.hephaestus_tools.haste", defaults.get(ModifierEffects.HASTE), ToolUpgrade.modifierIcon("haste")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.FORTUNE, "upgrade.hephaestus_tools.fortune", defaults.get(ModifierEffects.FORTUNE), ToolUpgrade.modifierIcon("fortune")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.SHARPNESS, "upgrade.hephaestus_tools.sharpness", defaults.get(ModifierEffects.SHARPNESS), ToolUpgrade.modifierIcon("sharpness")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.LOOTING, "upgrade.hephaestus_tools.looting", defaults.get(ModifierEffects.LOOTING), ToolUpgrade.modifierIcon("fortune")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.SILK_TOUCH, "modifier.hephaestus_tools.silk_touch", defaults.get(ModifierEffects.SILK_TOUCH), ToolUpgrade.modifierIcon("silky")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.FLAME, "modifier.hephaestus_tools.flame", defaults.get(ModifierEffects.FLAME), ToolUpgrade.modifierIcon("flame")));
+        REGISTRY.add(new ToolUpgrade(ModifierEffects.SWEEPING, "modifier.hephaestus_tools.sweeping", defaults.get(ModifierEffects.SWEEPING), ToolUpgrade.modifierIcon("sweeping")));
 
         role(ModItems.PICKAXE.get(), ToolRole.MINING);
         role(ModItems.EXCAVATOR.get(), ToolRole.MINING);

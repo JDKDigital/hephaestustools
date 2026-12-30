@@ -3,7 +3,6 @@ package com.titammods.hephaestus_tools.tables.screen;
 import com.titammods.hephaestus_tools.api.item.IModifiable;
 import com.titammods.hephaestus_tools.api.item.StatRow;
 import com.titammods.hephaestus_tools.compat.neovitae.NeoVitaeCompat;
-import com.titammods.hephaestus_tools.compat.neovitae.StaffModifiers;
 import com.titammods.hephaestus_tools.HephaestusTools;
 import com.titammods.hephaestus_tools.client.renderer.ToolItemRenderer;
 import com.titammods.hephaestus_tools.materials.trait.ToolTraits;
@@ -498,10 +497,7 @@ public class ArsenalTableScreen extends AbstractContainerScreen<ArsenalTableMenu
     }
 
     private Identifier entryIcon(int index) {
-        if (menu.getActiveTab() == 1) {
-            String id = upgrades().get(index).id().getPath();
-            return rl("modifier_icon/modifier_" + (id.equals("looting") ? "fortune" : id.equals("silk_touch") ? "silky" : id) + ".png");
-        }
+        if (menu.getActiveTab() == 1) return upgrades().get(index).icon();
         return rl("masterys/" + ToolMastery.toolId(menu.tool().getItem()) + "/"
                 + ToolMastery.forTool(menu.tool().getItem()).get(index) + ".png");
     }
@@ -650,13 +646,7 @@ public class ArsenalTableScreen extends AbstractContainerScreen<ArsenalTableMenu
     }
 
     private Identifier installedIcon(Identifier id) {
-        if (!id.getNamespace().equals(HephaestusTools.MOD_ID)) return null;
-        String name = id.getPath();
-        if (name.equals("looting")) name = "fortune";
-        return List.of("reinforced", "haste", "fortune", "sharpness", "silk_touch", "flame", "sweeping", "looting").contains(name)
-                || StaffModifiers.ALL.contains(id)
-                ? rl("modifier_icon/modifier_" + (name.equals("silk_touch") ? "silky" : name.equals("looting") ? "fortune" : name) + ".png")
-                : null;
+        return ToolUpgrades.find(id).map(ToolUpgrade::icon).orElse(null);
     }
 
     private boolean slotLocked(int i) {

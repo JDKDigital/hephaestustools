@@ -79,8 +79,7 @@ public class StaffModifiers {
 
     public static void addUpgrades(List<ToolUpgrade> registry) {
         definitions().forEach((id, definition) -> registry.add(new ToolUpgrade(id, "upgrade.hephaestus_tools." + id.getPath(), definition,
-                Identifier.fromNamespaceAndPath(HephaestusTools.MOD_ID,
-                        "textures/gui/forge_table/modifier_icon/modifier_" + id.getPath() + ".png"))));
+                ToolUpgrade.modifierIcon(id.getPath()))));
     }
 
     private static Item vitae(String path) {
